@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Mini-C++ AST Visualizer</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body { font-family: sans-serif; margin: 20px; background: #f4f4f9; }
+        #controls { margin-bottom: 20px; }
+        textarea { width: 100%; height: 100px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 5px; padding: 10px;}
+        button { padding: 10px 20px; background: #007bff; color: white; border: none; cursor: pointer; border-radius: 5px; font-size: 16px;}
+        button:hover { background: #0056b3; }
+        #tree-container { width: 100%; height: 600px; border: 1px solid #ddd; background: white; border-radius: 8px; overflow: auto; }
+        
+        .node circle { fill: #fff; stroke: steelblue; stroke-width: 3px; }
+        .node text { font: 12px sans-serif; }
+        .link { fill: none; stroke: #ccc; stroke-width: 2px; }
+    </style>
+</head>
+<body>
+
+    <h2>🌳 AST Візуалізатор</h2>
+    <div id="controls">
+        <p>Встав сюди JSON, який згенерував твій компілятор:</p>
+        <textarea id="jsonInput" placeholder='{"type": "Block", "children": [...]}'></textarea>
+        <br>
+        <button onclick="drawTree()">Побудувати дерево</button>
+    </div>
+
+    <div id="tree-container"></div>
+
+    <script>
+        function drawTree() {
+            const input = document.getElementById("jsonInput").value;
+            let data;
+            try {
+                data = JSON.parse(input);
+            } catch (e) {
+                alert("Помилка JSON! Перевір, чи скопіював ти все правильно.");
+                return;
+            }
+
+            // Очищення попереднього дерева
+            d3.select("#tree-container").selectAll("*").remove();
+
+            const width = 1200;
+            const height = 800;
+            
+            const svg = d3.select("#tree-container").append("svg")
+                .attr("width", width)
+                .attr("height", height)
+                .append("g")
+                .attr("transform", "translate(50,50)");
+
+            // Перетворення даних у ієрархію D3
+            const root = d3.hierarchy(data, d => {
+                // Визначаємо дітей для різних типів вузлів
+                if (d.children) return d.children; // Для Block
+                if (d.type === "If") return [d.condition, d.then, d.else].filter(x => x);
+                if (d.type === "While") return [d.condition, d.body];
+                if (d.type === "BinaryExpr") return [d.left, d.right];
+                if (d.type === "Declaration" && d.init) return [d.init];
+                if (d.type === "Assignment") return [d.value];
+                if (d.type === "Print") return [d.expression];
+                return null;
+            });
+
+            const treeLayout = d3.tree().size([height - 100, width - 200]);
+            treeLayout(root);
+
+            // Малюємо зв'язки (лінії)
+            svg.selectAll(".link")
+                .data(root.links())
+                .enter().append("path")
+                .attr("class", "link")
+                .attr("d", d3.linkHorizontal()
+                    .x(d => d.y)
+                    .y(d => d.x));
+
+            // Малюємо вузли
+            const node = svg.selectAll(".node")
+                .data(root.descendants())
+                .enter().append("g")
+                .attr("class", "node")
+                .attr("transform", d => "translate(" + d.y + "," + d.x + ")");
+
+            node.append("circle")
+                .attr("r", 10);
+
+            // Додаємо підписи
+            node.append("text")
+                .attr("dy", ".35em")
+                .attr("x", d => d.children ? -13 : 13)
+                .style("text-anchor", d => d.children ? "end" : "start")
+                .text(d => {
+                    let label = d.data.type;
+                    if (d.data.value) label += ": " + d.data.value;
+                    if (d.data.name) label += " " + d.data.name;
+                    if (d.data.op) label += " (" + d.data.op + ")";
+                    if (d.data.varType) label += " " + d.data.varType;
+                    return label;
+                });
+        }
+    </script>
+</body>
+</html>
